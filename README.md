@@ -1,80 +1,94 @@
 # Shopify Order PDF Lambda
 
-AWS Lambda (Node.js 22) that receives a POST request with Shopify order GIDs, fetches order details from Shopify GraphQL Admin API, and returns a downloadable PDF as base64.
+AWS Lambda function that generates product label PDFs from Shopify orders. It authenticates through Shopify's OAuth 2.0 client credentials grant, fetches orders with the Admin GraphQL API, generates the PDF in memory with `pdf-lib`, and returns it base64-encoded. No PDF files are stored.
 
-Shopify GraphQL communication is implemented with `graphql-request`.
+## Requirements
 
-The codebase uses ESM (`"type": "module"`).
+- Node.js 22 or newer
+- pnpm
+- A Shopify app with the required order, customer, and product read scopes
 
-## Required environment variables
+## Installation
 
-- `SHOPIFY_STORE_DOMAIN` (example: `my-shop.myshopify.com`)
-- `SHOPIFY_ACCESS_TOKEN` (Shopify Admin API access token)
-- `SHOPIFY_API_VERSION` (optional, default: `2026-01`)
-- `COMPANY_LOGO_PATH` (optional local file path, default: `assets/company-logo.png`)
-- `CORS_ALLOW_ORIGIN` (optional, default: `*`)
-- `LOCAL_REQUIRE_AUTH` (optional: `true`/`false`, default: `false`)
-- `LOG_LEVEL` (optional: `error`, `warn`, `info`; default: `info`)
-- `LOG_FORMAT` (optional: `pretty` or `json`; default: `pretty`)
+```bash
+pnpm install
+cp .env.example .env
+```
 
-Notes:
-- CORS headers and optional bearer validation are enforced in `app.js` so behavior is consistent between local Express and AWS Lambda.
+Fill in the Shopify credentials in `.env` before invoking the Lambda locally.
 
-## Request contract
+## Environment variables
 
-- Method: `POST`
-- Body:
+| Variable | Required | Default | Description |
+|---|---:|---|---|
+| `SHOPIFY_STORE_DOMAIN` | Yes | — | Shopify domain such as `store.myshopify.com` |
+| `SHOPIFY_CLIENT_ID` | Yes | — | Shopify app client ID |
+| `SHOPIFY_CLIENT_SECRET` | Yes | — | Shopify app client secret |
+| `SHOPIFY_API_VERSION` | No | `2026-01` | Shopify Admin API version |
+| `ALLOWED_VARIANT_NAMES` | No | `12 oz,4 oz,2 oz` | Comma-separated variant names eligible for labels |
+| `COMPANY_LOGO_PATH` | No | `assets/company-logo.png` | Logo embedded in each PDF card |
+
+### Variant label eligibility
+
+Only order line items whose selected Shopify variant title appears in `ALLOWED_VARIANT_NAMES` receive a label. Matching removes whitespace and ignores letter case on both configured values and Shopify titles. Empty comma-separated entries are ignored.
+
+For example, these values are equivalent:
+
+- `12 oz`
+- `12oz`
+- ` 12 OZ `
+
+If `ALLOWED_VARIANT_NAMES` is absent or contains only whitespace and commas, the function uses `12 oz,4 oz,2 oz`. By default, variants such as `Unit` and `Case` do not receive labels.
+
+The function generates one label per eligible order line item regardless of its `quantity`. If no line items are eligible, it preserves the existing successful one-page blank PDF response.
+
+## Event format
+
+Direct Lambda invocations and API Gateway proxy events accept the same payload:
 
 ```json
 {
-  "orderIds": ["gid://shopify/Order/1234567890"]
+  "orderIds": ["gid://shopify/Order/123456789"]
 }
 ```
 
-## Response contract
+## Response
 
-- `200` with `application/pdf` and `isBase64Encoded: true`
-- `400` invalid input
-- `404` order not found (batch request aborts if any order is missing)
-- `500` internal server error
+Successful requests return an AWS Lambda proxy response with:
 
-## Local setup
+- Status `200`
+- Content type `application/pdf`
+- A base64-encoded PDF body
+- `isBase64Encoded: true`
 
-1. Install dependencies:
-   - `npm install`
-2. Run local HTTP server (Express) for Postman testing:
-   - `npm run server:local`
-   - `npm test` (hot reload with nodemon)
-   - health endpoint: `GET http://localhost:3000/health`
-   - PDF endpoint: `POST http://localhost:3000/generate-pdf`
+Invalid input returns `400`, a missing order returns `404`, and unexpected failures return `500` as JSON responses.
 
-## Quick test (PowerShell)
+## Local development
 
-```powershell
-$env:SHOPIFY_STORE_DOMAIN="my-shop.myshopify.com"
-$env:SHOPIFY_ACCESS_TOKEN="shpat_xxx"
-$env:SHOPIFY_API_VERSION="2026-01"
-$env:LOG_LEVEL="info"
-$env:LOG_FORMAT="pretty"
-npm install
-npm test
-npm run server:local
+```bash
+pnpm invoke
 ```
 
-Example Postman body for `POST /generate-pdf`:
+The command invokes `index.handler` through `node-lambda` using `event.json` and `.env`. This project does not run a local HTTP server.
 
-```json
-{
-   "orderIds": ["gid://shopify/Order/6256884220081"]
-}
+## Packaging and deployment
+
+```bash
+pnpm package
+pnpm deploy
 ```
 
-## App entrypoint
+Configure API Gateway separately when an HTTP endpoint is required. Ensure the deployed Lambda environment includes the Shopify credentials and any custom `ALLOWED_VARIANT_NAMES` value.
 
-- `app.handler`
+## Project structure
 
-## Deployment notes
-
-- Configure API Gateway proxy integration.
-- Ensure Lambda timeout/memory are sized for batch PDF generation.
-- Do not log or expose secrets.
+```text
+index.js                     Lambda entry point
+assets/company-logo.png      Default label logo
+src/handler/handler.js       Request orchestration
+src/services/shopifyService.js
+                             Shopify authentication and GraphQL order retrieval
+src/services/pdfService.js   Label selection, layout, and PDF generation
+src/utils/                   Validation, responses, and typed errors
+openspec/                    Change specifications and implementation plans
+```

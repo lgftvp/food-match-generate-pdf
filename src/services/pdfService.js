@@ -23,6 +23,7 @@ const WARNING_LINE_SPACING = 9;
 const BRAND_LEFT = "FOOD";
 const BRAND_RIGHT = "Match";
 const COMPANY_LOGO_PATH = process.env.COMPANY_LOGO_PATH || "assets/company-logo.png";
+const DEFAULT_ALLOWED_VARIANT_NAMES = ["12 oz", "4 oz", "2 oz"];
 
 const CARD_WIDTH = ((PAGE_WIDTH - PAGE_MARGIN * 2 - COLUMN_GAP) / COLUMNS_PER_PAGE) * 0.65;
 const INTERNAL_PADDING = 10;
@@ -35,11 +36,30 @@ function formatDate(input) {
     return `${String(value.getMonth() + 1).padStart(2, "0")}/${String(value.getDate()).padStart(2, "0")}/${value.getFullYear()}`;
 }
 
+function normalizeVariantName(value) {
+    return typeof value === "string" ? value.replace(/\s+/g, "").toLowerCase() : "";
+}
+
+function getAllowedVariantNames() {
+    const configuredNames = (process.env.ALLOWED_VARIANT_NAMES || "")
+        .split(",")
+        .map(normalizeVariantName)
+        .filter(Boolean);
+    const allowedNames = configuredNames.length > 0 ? configuredNames : DEFAULT_ALLOWED_VARIANT_NAMES;
+
+    return new Set(allowedNames.map(normalizeVariantName));
+}
+
 function getLineItemsByOrder(orders) {
     const today = formatDate(new Date());
+    const allowedVariantNames = getAllowedVariantNames();
     const allLineItems = [];
     for (const order of orders) {
         for (const item of order.lineItems) {
+            if (!allowedVariantNames.has(normalizeVariantName(item.variantName))) {
+                continue;
+            }
+
             allLineItems.push({
                 ...item,
                 orderId: order.id,

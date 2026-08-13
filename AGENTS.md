@@ -8,7 +8,7 @@ AWS Lambda function that generates product label PDFs from Shopify orders. It au
 
 ```
 index.js                        Entry point — re-exports handler for node-lambda
-event.json                      Local test event (used by npm run invoke)
+event.json                      Local test event (used by pnpm invoke)
 .env.example                    Environment variables template
 assets/
   company-logo.png              Logo embedded in every PDF card
@@ -22,19 +22,18 @@ src/
     response.js                 Build Lambda proxy responses (PDF + JSON)
     errors.js                   Typed errors: ValidationError, NotFoundError, InternalError
 openspec/
-  changes/shopify-order-pdf-lambda/
-    proposal.md
-    design.md
-    tasks.md
+  changes/
+    shopify-order-pdf-lambda/       Original Lambda specification
+    filter-labels-by-variant-size/  Variant eligibility specification
 ```
 
 ## Local development
 
 ```bash
 cp .env.example .env    # fill in credentials
-npm run invoke          # run Lambda locally with event.json
-npm run package         # zip for AWS upload
-npm run deploy          # deploy to AWS via node-lambda
+pnpm invoke             # run Lambda locally with event.json
+pnpm package            # zip for AWS upload
+pnpm deploy             # deploy to AWS via node-lambda
 ```
 
 Uses [node-lambda](https://github.com/motdotla/node-lambda) — no Express, no local HTTP server.
@@ -47,7 +46,10 @@ Uses [node-lambda](https://github.com/motdotla/node-lambda) — no Express, no l
 | `SHOPIFY_CLIENT_ID` | ✅ | — | App client ID (from Partners dashboard) |
 | `SHOPIFY_CLIENT_SECRET` | ✅ | — | App client secret |
 | `SHOPIFY_API_VERSION` | ❌ | `2026-01` | Shopify Admin API version |
+| `ALLOWED_VARIANT_NAMES` | ❌ | `12 oz,4 oz,2 oz` | Comma-separated variant names eligible for labels |
 | `COMPANY_LOGO_PATH` | ❌ | `assets/company-logo.png` | Path to logo embedded in PDF |
+
+`ALLOWED_VARIANT_NAMES` matching ignores whitespace and letter case on both configured names and Shopify variant titles. Empty entries are discarded. If the variable is absent or contains only whitespace and commas, the default is used. For example, `12 oz`, `12oz`, and ` 12 OZ ` are equivalent.
 
 ## Shopify app scopes
 
@@ -74,6 +76,7 @@ The handler accepts both direct Lambda invocations and API Gateway proxy events:
 - **No PDF storage** — generated in memory, returned as base64 in the response body.
 - **No custom logger** — plain `console.log/warn/error` only.
 - **ESM throughout** — `"type": "module"` in package.json, all files use `import/export`.
+- **Variant label allowlist** — only line items whose normalized `variantName` appears in `ALLOWED_VARIANT_NAMES` are rendered. The generator still creates one label per eligible line item regardless of `quantity`; no eligible items produce the existing one-page blank PDF.
 
 ## Adding fields to the PDF
 
