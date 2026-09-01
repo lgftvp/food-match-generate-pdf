@@ -76,7 +76,7 @@ The handler accepts both direct Lambda invocations and API Gateway proxy events:
 - **No PDF storage** — generated in memory, returned as base64 in the response body.
 - **No custom logger** — plain `console.log/warn/error` only.
 - **ESM throughout** — `"type": "module"` in package.json, all files use `import/export`.
-- **Variant label allowlist** — only line items whose normalized `variantName` appears in `ALLOWED_VARIANT_NAMES` are rendered. The generator still creates one label per eligible line item regardless of `quantity`; no eligible items produce the existing one-page blank PDF.
+- **Variant label allowlist and quantity** — only line items whose normalized `variantName` appears in `ALLOWED_VARIANT_NAMES` are rendered. The generator creates one label per originally ordered unit for each eligible line item, paginates at 14 labels per page without a trailing blank page, and preserves the existing one-page blank PDF when no items are eligible.
 
 ## Adding fields to the PDF
 

@@ -60,12 +60,14 @@ function getLineItemsByOrder(orders) {
                 continue;
             }
 
-            allLineItems.push({
-                ...item,
-                orderId: order.id,
-                orderName: order.name,
-                printDate: today,
-            });
+            for (let labelNumber = 0; labelNumber < item.quantity; labelNumber++) {
+                allLineItems.push({
+                    ...item,
+                    orderId: order.id,
+                    orderName: order.name,
+                    printDate: today,
+                });
+            }
         }
     }
     return allLineItems;
@@ -257,16 +259,15 @@ async function buildOrdersPdf(orders) {
         let page = pdfDoc.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
         let rowY = PAGE_HEIGHT - PAGE_MARGIN;
         let columnIndex = 0;
-        let rowCount = 0;
+        let completedRowsOnPage = 0;
         const columnWidth = (PAGE_WIDTH - PAGE_MARGIN * 2 - COLUMN_GAP) / COLUMNS_PER_PAGE;
 
         for (const item of allLineItems) {
-            // If there is not enough space for another row, start a new page before drawing.
-            if (columnIndex === 0 && rowY - CARD_HEIGHT < PAGE_MARGIN) {
+            // Start a new page only when another label remains after seven completed rows.
+            if (columnIndex === 0 && completedRowsOnPage >= ROWS_PER_PAGE) {
                 page = pdfDoc.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
                 rowY = PAGE_HEIGHT - PAGE_MARGIN;
-                columnIndex = 0;
-                rowCount = 0;
+                completedRowsOnPage = 0;
             }
 
             const columnX = columnIndex === 0 ? PAGE_MARGIN : PAGE_MARGIN + columnWidth + COLUMN_GAP;
@@ -278,16 +279,8 @@ async function buildOrdersPdf(orders) {
                 columnIndex = 1;
             } else {
                 columnIndex = 0;
-                rowCount++;
-
+                completedRowsOnPage++;
                 rowY -= CARD_HEIGHT + ROW_GAP;
-
-                if (rowCount >= ROWS_PER_PAGE) {
-                    page = pdfDoc.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
-                    rowY = PAGE_HEIGHT - PAGE_MARGIN;
-                    columnIndex = 0;
-                    rowCount = 0;
-                }
             }
         }
 

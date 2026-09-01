@@ -40,7 +40,7 @@ For example, these values are equivalent:
 
 If `ALLOWED_VARIANT_NAMES` is absent or contains only whitespace and commas, the function uses `12 oz,4 oz,2 oz`. By default, variants such as `Unit` and `Case` do not receive labels.
 
-The function generates one label per eligible order line item regardless of its `quantity`. If no line items are eligible, it preserves the existing successful one-page blank PDF response.
+The function generates one label per originally ordered unit for each eligible line item. For example, an eligible line item with `quantity: 6` produces six labels. Labels continue across PDF pages at 14 labels per page without adding a trailing blank page. If no line items are eligible, the function preserves the existing successful one-page blank PDF response.
 
 ## Event format
 
